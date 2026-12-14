@@ -411,6 +411,11 @@ export async function importMicrosoftCookies(
     logger.debug('Cookie import skipped (MSOUTLOOK_SKIP_COOKIE_IMPORT=true)');
     return;
   }
+  // Fork hardening: reading cookies from the real browser profile is opt-in.
+  if (process.env.MSOUTLOOK_COOKIE_IMPORT !== 'true') {
+    logger.debug('Cookie import is off (set MSOUTLOOK_COOKIE_IMPORT=true to enable)');
+    return;
+  }
 
   const platform = process.platform;
 

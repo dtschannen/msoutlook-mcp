@@ -102,6 +102,7 @@ beforeEach(() => {
   vi.mocked(acquireProfileLock).mockResolvedValue(vi.fn().mockResolvedValue(undefined));
   vi.stubEnv('MSOUTLOOK_BROWSER', 'msedge');
   vi.stubEnv('MSOUTLOOK_CDP_ENDPOINT', '');
+  vi.stubEnv('MSOUTLOOK_ATTACH_BROWSER', 'true');
   let now = 0;
   vi.spyOn(Date, 'now').mockImplementation(() => now += 10_000);
   shared = makeBrowser();
@@ -275,6 +276,15 @@ describe('existing browser login', () => {
     expect(chromium.connectOverCDP).toHaveBeenCalledTimes(3);
     expect(importMicrosoftCookies).toHaveBeenCalledWith(dedicated, 'msedge');
     expect(dedicated.close).toHaveBeenCalledOnce();
+  });
+
+  it('never attaches to a running browser unless MSOUTLOOK_ATTACH_BROWSER is true', async () => {
+    vi.stubEnv('MSOUTLOOK_ATTACH_BROWSER', '');
+    vi.stubEnv('MSOUTLOOK_CDP_ENDPOINT', 'http://127.0.0.1:9333');
+    vi.mocked(chromium.connectOverCDP).mockResolvedValue(shared.browser as unknown as Browser);
+
+    expect((await browserLogin())?.method).toBe('headed-browser');
+    expect(chromium.connectOverCDP).not.toHaveBeenCalled();
   });
 
   it('restores a CDP session into a new private MCP profile for silent login', async () => {
