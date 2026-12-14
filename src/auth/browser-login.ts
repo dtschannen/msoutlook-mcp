@@ -215,6 +215,8 @@ async function connectToExistingBrowser(channel: string): Promise<Browser | null
 }
 
 async function existingBrowserLogin(generation: string): Promise<LoginResult | null> {
+  // Fork hardening: attaching to a running browser over CDP is opt-in.
+  if (process.env.MSOUTLOOK_ATTACH_BROWSER !== 'true') return null;
   const browser = await connectToExistingBrowser(getBrowserChannel());
   if (!browser) return null;
   let page: Page | null = null;

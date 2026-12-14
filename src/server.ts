@@ -9,6 +9,7 @@ import { registerMailTools } from './tools/mail-tools.js';
 import { registerCalendarTools } from './tools/calendar-tools.js';
 import { registerContactTools } from './tools/contact-tools.js';
 import { registerDirectoryTools } from './tools/directory-tools.js';
+import { applyToolPolicy } from './tools/policy.js';
 
 const { name, version } = createRequire(import.meta.url)('../package.json') as { name: string; version: string };
 
@@ -17,6 +18,9 @@ export function createServer(): McpServer {
     name,
     version,
   });
+
+  // Fork hardening: allowlist, argument checks and audit log for every tool below.
+  applyToolPolicy(server);
 
   registerAuthTools(server);
   registerMailTools(server);

@@ -1,5 +1,7 @@
 # Releasing
 
+> **Fork note:** this fork does not publish to npm. The workflow is disabled (`.github/workflows/publish.yml.disabled`); the steps below describe the original project only.
+
 `main` is the source of truth. Releases are published to npm as
 [`msoutlook-mcp`](https://www.npmjs.com/package/msoutlook-mcp) by the
 `publish.yml` workflow, which runs on a **published GitHub Release** using npm

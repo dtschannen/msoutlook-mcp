@@ -9,6 +9,50 @@ MCP server for Microsoft Outlook Web. No app registration required.
 
 Give any MCP client (Claude, Cursor, Devin, ...) read and write access to your Outlook mail, calendar, contacts, and the org directory. It works by reusing your existing Outlook Web session, the same way [@shayanline/msteams-mcp](https://github.com/shayanline/msteams-mcp) reuses the Teams web session: you sign in once in a browser, then tokens are cached and refreshed automatically.
 
+## Fork changes
+
+This is a hardened fork of [shayanline/msoutlook-mcp](https://github.com/shayanline/msoutlook-mcp). The safe behaviour is the default; the original behaviour is still there, behind explicit settings. Nothing is published to npm from this fork (the publish workflow is disabled), so run it from a local build, not with `npx msoutlook-mcp@latest` (that would fetch the original package):
+
+```bash
+npm ci && npm run build
+# MCP client config: "command": "node", "args": ["/path/to/msoutlook-mcp/dist/index.js"]
+```
+
+| Setting | Default in this fork | To get the original behaviour |
+|---------|----------------------|-------------------------------|
+| `MSOUTLOOK_TOOLS` | `read,drafts`: only tools that read, and tools that create or change drafts, are registered. Everything else does not exist for the MCP client. | `MSOUTLOOK_TOOLS=all` |
+| `MSOUTLOOK_COOKIE_IMPORT` | Off: cookies are never read from your real Chrome or Edge profile. You sign in once in the separate MCP browser window. | `MSOUTLOOK_COOKIE_IMPORT=true` (`MSOUTLOOK_SKIP_COOKIE_IMPORT=true` still wins and skips it) |
+| `MSOUTLOOK_ATTACH_BROWSER` | Off: the server never connects to an already running browser over the DevTools port (`127.0.0.1:9222`, the discovery file or `MSOUTLOOK_CDP_ENDPOINT`). | `MSOUTLOOK_ATTACH_BROWSER=true` |
+| `MSOUTLOOK_DOWNLOAD_DIR` | `~/Downloads/msoutlook-mcp`: downloaded files (`outlook_save_attachment`, `outlook_get_user_photo`) can only be written inside this folder. A plain file name lands in it; a path outside it, a `..` or a symlink leaving it is refused. Subfolders must already exist. | No switch. Set it to another folder if you want the files elsewhere. |
+| `MSOUTLOOK_AUDIT_LOG` | `audit.log` in the config directory (`~/.msoutlook-mcp-server/`), file mode `0600`. | No switch. The setting only moves the file. |
+
+### Tool categories
+
+`MSOUTLOOK_TOOLS` is a comma separated list of categories, or `all`. Example: `MSOUTLOOK_TOOLS=read,drafts,organize`. A tool outside the list is not registered at all. A tool that upstream adds later stays off until it gets a category in `src/tools/policy.ts`.
+
+| Category | Tools |
+|----------|-------|
+| `read` (default) | `outlook_login`, `outlook_status`, `outlook_logout`, `outlook_list_emails`, `outlook_get_email`, `outlook_get_unread`, `outlook_search_emails`, `outlook_list_folders`, `outlook_list_attachments`, `outlook_save_attachment`, `outlook_get_conversation`, `outlook_list_events`, `outlook_get_event`, `outlook_search_events`, `outlook_list_calendars`, `outlook_get_schedule`, `outlook_find_meeting_times`, `outlook_list_contacts`, `outlook_get_contact`, `outlook_search_people`, `outlook_get_availability`, `outlook_get_user_profile`, `outlook_get_manager`, `outlook_get_direct_reports`, `outlook_get_user_photo`, `outlook_get_automatic_replies` |
+| `drafts` (default) | `outlook_create_draft`, `outlook_create_reply_draft`, `outlook_create_forward_draft`, `outlook_update_draft`, `outlook_add_attachment` |
+| `organize` | `outlook_mark_read`, `outlook_flag`, `outlook_move_email`, `outlook_batch`, `outlook_set_categories`, `outlook_create_folder`, `outlook_rename_folder`, `outlook_create_contact` |
+| `send` | `outlook_send_email`, `outlook_send_draft`, `outlook_reply`, `outlook_forward` |
+| `delete` | `outlook_delete_email`, `outlook_delete_folder`, `outlook_delete_contact`, `outlook_delete_event` |
+| `calendar-write` | `outlook_create_event`, `outlook_update_event`, `outlook_respond_to_event`, `outlook_cancel_event`, `outlook_forward_event` |
+| `admin` | `outlook_set_automatic_replies` |
+
+Details that follow from the categories:
+
+- The session tools (`outlook_login`, `outlook_status`, `outlook_logout`) are in `read`, because nothing works without them.
+- `mark_read` on `outlook_list_emails` and `outlook_get_email` is ignored unless `organize` is enabled, so reading never changes the mailbox.
+- The `delete` action of `outlook_batch` also needs the `delete` category.
+- `organize` includes moving mail, which can also move it to Deleted Items.
+- With `drafts` the tools can attach any local file your user can read to a draft. The draft stays in your own mailbox; the file path is in the audit log.
+
+### Other protections
+
+- **Audit log.** Every call that changes something (drafts included) or writes a file appends one JSON line before it runs: time, tool, target IDs, recipients, subject, file paths. Never message bodies, comments or tokens. If the line cannot be written, the action does not run.
+- **ID check.** IDs and folder names in tool arguments may not contain `/`, `\`, `?`, `#` or `%`. Without this check an ID such as `<draft id>/send?` given to a draft tool would have called the send endpoint.
+
 ## Why
 
 Most Outlook MCP servers make you register an Azure AD application, grant admin consent, and manage client secrets. This one needs none of that. It reuses Outlook Web's own first party client ID, so your access is exactly what your account already has, and nothing leaves your own machine.
@@ -239,6 +283,7 @@ Cookie import is a best effort optimisation. If it cannot run (e.g. no matching 
 | `MSOUTLOOK_CHROME_PROFILE` | Pin a specific Chrome profile dir for cookie import (e.g. `Profile 1`). Defaults to `Default`. |
 | `MSOUTLOOK_EDGE_PROFILE` | Pin a specific Edge profile dir for cookie import (e.g. `Profile 1`). Defaults to `Default`. |
 | `MSOUTLOOK_SKIP_COOKIE_IMPORT=true` | Skip importing SSO cookies from your real browser (avoids the one time Keychain/keyring prompt). You'll sign in once manually in the browser; the persistent profile then remembers the session. |
+| `MSOUTLOOK_TOOLS`, `MSOUTLOOK_COOKIE_IMPORT`, `MSOUTLOOK_ATTACH_BROWSER`, `MSOUTLOOK_DOWNLOAD_DIR`, `MSOUTLOOK_AUDIT_LOG` | Added by this fork, see [Fork changes](#fork-changes). Cookie import and reusing a running browser, described elsewhere in this README, are off unless enabled there. |
 
 ## Troubleshooting
 
